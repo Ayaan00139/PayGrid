@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: payments-postgres
+    environment:
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: payments
+      POSTGRES_DB: payments
+    ports: 
+      - "5432:5432" # double ports cause it tells Docker to forward traffic from port 5432 in this eg on your machine at port 5432 
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payments -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    container_name: payments-redis
+    ports:
+      - "6379:6379"
+
+  nats:
+    image: nats:2.11-alpine
+    container_name: payments-nats
+    command: ["-js", "-m", "8222"] # NATS by default is fire-and-forget, so we turned on JetStream by -js for persistence.
+    # -m 8222 enables the HTTP monitoring port so the healthcheck can hit /healthz.
+    ports:
+      - "4222:4222"
+      - "8222:8222" # this for health check
+
+volumes:
+  pgdata:
