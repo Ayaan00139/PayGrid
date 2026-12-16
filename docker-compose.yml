@@ -10,6 +10,7 @@ services:
       - "5432:5432" # double ports cause it tells Docker to forward traffic from port 5432 in this eg on your machine at port 5432 
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U payments -h 127.0.0.1"]
       interval: 5s
