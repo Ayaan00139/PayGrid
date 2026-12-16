@@ -1,7 +1,7 @@
 BEGIN;
 
 -- Debit Or Credit
-CREATE TYPE entry_direction AS ENUM ('debit','credit')
+CREATE TYPE entry_direction AS ENUM ('debit','credit');
 
 -- An Account is anything that holds money: a user's wallet, or a
 -- system account, like the back account that deposits came from
@@ -15,7 +15,7 @@ CREATE TABLE accounts(
     created_at      timestamptz     NOT NULL DEFAULT now(),
     UNIQUE (id, currency)
 );
-
+-- speeds up finding accounts by the id
 CREATE INDEX accounts_owner_id_idx ON accounts (owner_id);
 
 -- The Journal: one row per movement of money.
@@ -23,7 +23,7 @@ CREATE TABLE transactions (
     id          uuid            PRIMARY KEY DEFAULT gen_random_uuid(),
     description text            NOT NULL, 
     created_at  timestamptz     NOT NULL DEFAULT now()
-)
+);
 
 -- One Line Of transaction 
 CREATE TABLE entries(
@@ -39,6 +39,7 @@ CREATE TABLE entries(
 );
 
 -- Postgres does not index foreign keys for us
+-- speed up balance queries and transaction lookups.
 CREATE INDEX entries_transaction_id_idx ON entries (transaction_id);
 CREATE INDEX entries_account_id_idx ON entries (account_id);
 
@@ -47,19 +48,19 @@ CREATE INDEX entries_account_id_idx ON entries (account_id);
 
 -- Basically check its credits are equal to debits (basic accounts formula)
 CREATE FUNCTION check_transaction_balanced() RETURNS trigger
-LANGUAGE plpgql AS $$
+LANGUAGE plpgsql AS $$ -- means sql lang of postgres
 DECLARE 
-    tx_id uuid;
+    tx_id uuid; -- varaible to hold transaction id
 BEGIN
     IF TG_TABLE_NAME = 'transactions' THEN
-        tx_id := NEW.id
+        tx_id := NEW.id; -- NEW is a built-in variable holding the row that was just inserted.
     ELSE
-        tx_id := NEW.transaction_id
+        tx_id := NEW.transaction_id; -- NEW is a built-in variable holding the row that was just inserted.
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM entries WHERE transaction_id=tx_id) THEN 
         RAISE EXCEPTION 'transaction % has no entries', tx_id
-            USING ERRCODE='check_violation'
+            USING ERRCODE='check_violation';
     END IF;
 
     IF EXISTS(
@@ -89,10 +90,10 @@ CREATE CONSTRAINT TRIGGER entries_balanced
 
 -- MAKE ledger append only:
 CREATE FUNCTION forbid_ledger_changes() RETURNS trigger
-LANGUAGE plpgql AS $$
+LANGUAGE plpgsql AS $$
 BEGIN 
     RAISE EXCEPTION '% is append-only, post a reversing transaction insead', TG_TABLE_NAME
-        USING ERRCODE='restrict_violation'
+        USING ERRCODE='restrict_violation';
 END;
 $$;
 
@@ -103,3 +104,18 @@ CREATE TRIGGER transactions_append_only
 CREATE TRIGGER entries_append_only
     BEFORE UPDATE OR DELETE ON entries
     FOR EACH ROW EXECUTE FUNCTION forbid_ledger_changes();
+
+CREATE VIEW account_balances AS
+SELECT 
+    a.id AS account_id, 
+    a.name, 
+    a.currency, 
+    coalesce(sum(
+        CASE WHEN e.direction = a.normal_balance THEN e.amount ELSE -e.amount END
+    ),0)::bigint AS balance
+
+FROM accounts a
+LEFT JOIN entries e ON e.account_id = a.id
+GROUP BY a.id;
+
+COMMIT;
