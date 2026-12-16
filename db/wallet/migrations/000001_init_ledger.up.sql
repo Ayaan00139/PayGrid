@@ -103,4 +103,3 @@ CREATE TRIGGER transactions_append_only
 CREATE TRIGGER entries_append_only
     BEFORE UPDATE OR DELETE ON entries
     FOR EACH ROW EXECUTE FUNCTION forbid_ledger_changes();
-
