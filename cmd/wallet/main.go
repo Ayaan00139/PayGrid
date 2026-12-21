@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -10,18 +11,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Ayaan00139/PayGrid/internal/platform/config"
+	"github.com/Ayaan00139/PayGrid/internal/platform/httpx"
+	"github.com/Ayaan00139/PayGrid/internal/platform/logging"
 	"github.com/Ayaan00139/PayGrid/internal/platform/postgres"
 )
 
-func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil)) // created a structured logger (every line is a message plus key value pairs)
+// version is stamped at build time: go build -ldflag "-X main.version=v1.2.3"
+var version = "dev"
 
-	dsn := os.Getenv("WALLET_DATABASE_URL")
-	if dsn == "" {
-		// means in local dev
-		dsn = "postgres://payments:payments@localhost:5432/wallet?sslmode=disable"
+func main() {
+
+	cfg, err := loadConfig(config.New(os.LookupEnv))
+	if err != nil {
+		// no logger cause its settings are part of the configuration
+		fmt.Fprintln(os.Stderr, "wallet:", err)
+		os.Exit(2)
 	}
-	pool, err := postgres.NewPool(context.Background(), dsn)
+	logger := logging.New(os.Stdout, logging.Options{
+		Service: "wallet",
+		Version: version,
+		Level:   cfg.LogLevel,
+		Format:  cfg.LogFormat,
+	})
+	// Code that logs through the slog package functions gets our logger too
+	slog.SetDefault(logger)
+	logger.Info("starting", "env", cfg.Env, "log_level", cfg.LogLevel.String())
+
+	pool, err := postgres.NewPool(context.Background(), cfg.DatabaseURL, int32(cfg.DBMaxConns))
 	if err != nil {
 		logger.Error("connect to postgres", "err", err)
 		os.Exit(1)
@@ -30,29 +47,36 @@ func main() {
 
 	mux := http.NewServeMux() // server makes a go routine for every client automatically
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		logger.Info("health check", "remote", r.RemoteAddr)
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}` + "\n"))
+		httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	// checks if database is reachable or not
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		w.Header().Set("Content-Type", "application/json")
 		if err := pool.Ping(ctx); err != nil {
-			logger.Warn("not ready: database unreachable", "err", err)
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"status":"unavailable"}` + "\n"))
+			logger.WarnContext(ctx, "not ready: database unreachable", "err", err)
+			httpx.WriteJSON(w, r, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+
+			// VERYYYY IMPORTANT LINE TO FLEX IN INTERVIEW
+			// one trade of that when now a wrong method on a write path also gets a 404 instead of 405
 			return
 		}
-		w.Write([]byte(`{"status":"ready"}` + "\n"))
+		httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "ready"})
 	})
+	mux.HandleFunc("/", httpx.NotFound) // It's a catch-all route for any request that doesn't match /healthz or /readyz
 
 	srv := &http.Server{
-		Addr:              ":8081",
-		Handler:           mux,
+		Addr: cfg.HTTPAddr,
+		Handler: httpx.Chain(mux, // these are the middlewares in order
+			httpx.RequestID,
+			httpx.AccessLog(logger),
+			httpx.Recover(logger),
+		),
 		ReadHeaderTimeout: 5 * time.Second, //kills any connection that doesn't finish sending its headers within 5 seconds.
 		// drops slow/hanging clients (protects against Slowloris DoS attacks)
+
+		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+		//Adapts our slog logger so net/http's low-level server errors (e.g. bad TLS/HTTP) also log as JSON at WARN level instead of plain text.
 	}
 
 	go func() {
@@ -70,7 +94,7 @@ func main() {
 	<-ctx.Done() // this pauses main until ctx is canceled, then logges the info and move the code forward.
 	logger.Info("shutting down server gracefully")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second) // after info is logged, this creates a variable shutdownCtx with timer
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout) // after info is logged, this creates a variable shutdownCtx with timer
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil { // the timer is passed in srv.shutdown and after 10 secs over, server shuts down

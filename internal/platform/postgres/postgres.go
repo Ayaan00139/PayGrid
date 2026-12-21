@@ -13,7 +13,7 @@ import (
 // New Pool creates a connection pool for the database at dsn (url of database), and checks that the
 // database is reachable before returning it.
 
-func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error){
+func NewPool(ctx context.Context, dsn string, maxConns int32) (*pgxpool.Pool, error){
 	cfg, err:= pgxpool.ParseConfig(dsn)
 	if err!=nil{
 		return nil, fmt.Errorf("postgres: parse dsn: %w", err)
@@ -21,8 +21,8 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error){
 	//pool sizing: a few warm connections, and a hard cap well below
 	// Postgres's max_connections, so many replicas can share one server
 
-	cfg.MinConns = 2
-	cfg.MaxConns = 10
+	cfg.MinConns = min(2, maxConns)
+	cfg.MaxConns = maxConns
 
 	//Recycle connections regularly, so load rebalancers after a falloveer 
 	// The jitter stops every connection from reconnecting at the same movement
