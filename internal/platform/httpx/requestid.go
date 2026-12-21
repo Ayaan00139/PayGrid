@@ -21,7 +21,7 @@ type requestIDKey struct{}
 
 // this func makes sure every request has an ID and attaches it to ctx so both your code and your logs can see it:
 
-func RequestID(next http.Handler) http.Handler {
+func RequestID(next http.Handler) http.Handler { // reads/generates the ID and puts it into r.Context() before calling your handler.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(RequestIDHeader) // checks if the caller already sent an ID
 		if !validRequestID(id) {
@@ -37,7 +37,7 @@ func RequestID(next http.Handler) http.Handler {
 }
 
 // RequestIDFrom returns the ID of the request that ctx belongs to, or ""
-func RequestIDFrom(ctx context.Context) string {
+func RequestIDFrom(ctx context.Context) string { // pulls the id back and returns it so we can store it in a variable
 	id, _ := ctx.Value(requestIDKey{}).(string)
 	return id
 }
