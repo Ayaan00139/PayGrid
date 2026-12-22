@@ -29,7 +29,7 @@ func New(w io.Writer, o Options) *slog.Logger {
 	}
 	return slog.New(contextHandler{h}).With(
 		slog.String("service", o.Service), 
-		slog.String("version", o.Version),
+		slog.String("version", o.Version), //Permanently bakes service=wallet version=dev into the logger so you don't repeat it on every
 	)
 }
 

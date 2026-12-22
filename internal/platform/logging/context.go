@@ -6,12 +6,14 @@ import (
 	"slices"
 )
 
-type attrsKey struct{}
+type attrsKey struct{} // Why not "attrs"? A string key can collide with another package using "attrs". An unexported 
+// struct type can't be referenced outside package logging, and takes 0 bytes.
 
 // With returns a copy of ctx that carries attrs. Loggers made by new add them to every line logged with taht context 
 // through methods like InfoContext
-func With (ctx context.Context, attrs ...slog.Attr) context.Context{
-	prev, _:=ctx.Value(attrsKey{}).([]slog.Attr) // safely grabs any attributes already stored in ctx so a second logging.With call adds to them instead of overwriting them
+func With(ctx context.Context, attrs ...slog.Attr) context.Context{
+	// Grabs any tags already in ctx (prev) and makes a new combined slice (slices.Concat) so a second logging. With call adds tags instead of overwriting the first ones.
+	prev, _:=ctx.Value(attrsKey{}).([]slog.Attr)
 	return context.WithValue(ctx, attrsKey{}, slices.Concat(prev, attrs))
 } 
 
@@ -27,15 +29,14 @@ type contextHandler struct{
 // so with function will put the request id and all in the attrskey's value and then handler will convert whats in that 
 // pocket to a variable r which will then be printed
 func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
+	//Because we wrote func (h contextHandler) Handle(...), Go runs ours instead of the real printer's Handle. Ours acts as a middleman:
 	if attrs, ok :=ctx.Value(attrsKey{}).([]slog.Attr); ok{ 
-		// "Open the ctx backpack and grab whatever is in the attrsKey{} pocket."
-		// Go gives it back as a generic any box because it doesn't know what's inside.
-		//.([]slog.Attr) → "Open that box and treat it as a list of log tags ([]slog.Attr)."
-		//If the pocket had log tags inside → ok is true and attrs is that list.
-		//If the pocket was empty → ok is false and the if safely skips.
+		// Entering your Handle(ctx, r), r already contains: time=17:24:00 level=INFO msg=paid amount=500 (plus service=wallet version=dev from New)
+		//r.AddAttrs(attrs...) adds whatever was in ctx: + request_id=pay-7
 		r.AddAttrs(attrs...)
 	}
-	return h.Handler.Handle(ctx,r)
+	return h.Handler.Handle(ctx,r) 
+	//h.Handler.Handle(ctx, r) prints the whole thing to os.Stdout: time=17:24:00 level=INFO msg=paid service=wallet version=dev amount=500 request_id=pay-7
 }
 
 // WithAttrs and WithGroups must wrap their result too. The embeded methods would return bare inner handler, and logger.With would drop our wrapper
@@ -44,6 +45,7 @@ func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
 // logger.With(...) doesn't drop our wrapper and stop reading tags from ctx.
 
 func (h contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler{
+	// Remember logging.New calls .With("service", ...) at startup! Under the hood, .With(...) calls handler.WithAttrs(...).
 	return contextHandler{h.Handler.WithAttrs(attrs)}
 }
 

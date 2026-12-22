@@ -22,7 +22,7 @@ func Chain(h http.Handler, mw ...Middleware) http.Handler {
 // statusRecorder is a ResponseWriter that remembers the status code and counts the byte written, which the standard ResponseWriter does'nt expose
 
 // Your Logger middleware wants to log status=404 bytes=9 after a request finishes — but Go's http.ResponseWriter is write-only.
-// There is no w.Status() or w.BytesWritten() method on it.
+// There is no w.Status() or w.BytesWritten() method on it. So we create a spy
 
 // status int & bytes int store what happened when the handler wrote the response (by overriding WriteHeader and Write
 // to record the code and byte count before passing them through to the real ResponseWriter).
@@ -56,8 +56,11 @@ func (w *statusRecorder) Unwrap() http.ResponseWriter {
 // and logs one summary line at the end.
 func AccessLog(logger *slog.Logger) Middleware {
 	// AccessLog is a wrapper around a wrapper: you give it logger once at startup, and it builds and returns the actual Middleware with logger baked in.
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+	return func(next http.Handler) http.Handler { // Runs once when httpx.Chain wires things up.
+
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //Runs every single time an HTTP request arrives.
+
 			start := time.Now()                       // Starts a stopwatch right before the request runs.
 			rec := &statusRecorder{ResponseWriter: w} // Wraps the real w in your statusRecorder spy (status starts at 0, bytes starts at 0).
 			next.ServeHTTP(rec, r)
@@ -78,6 +81,6 @@ func AccessLog(logger *slog.Logger) Middleware {
 				slog.Duration("duration", time.Since(start)),
 				slog.Int("bytes", rec.bytes),
 			)
-		})
+		}) 
 	}
 }

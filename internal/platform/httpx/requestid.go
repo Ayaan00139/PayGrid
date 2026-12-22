@@ -21,6 +21,7 @@ type requestIDKey struct{}
 
 // this func makes sure every request has an ID and attaches it to ctx so both your code and your logs can see it:
 
+// func which goes first in middleware
 func RequestID(next http.Handler) http.Handler { // reads/generates the ID and puts it into r.Context() before calling your handler.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(RequestIDHeader) // checks if the caller already sent an ID
@@ -28,10 +29,10 @@ func RequestID(next http.Handler) http.Handler { // reads/generates the ID and p
 			id = rand.Text()
 		}
 		ctx := context.WithValue(r.Context(), requestIDKey{}, id)
-		// stores the raw string so your handlers/services can grab the ID later (e.g., to forward it in an outgoing HTTP call or save it in a DB).
+		// stores the raw string so other handlers/services can grab the ID later (e.g., to forward it in an outgoing HTTP call or save it in a DB).
 		ctx = logging.With(ctx, slog.String("request_id", id))
 		// hands it to your logger's contextHandler so every log.InfoContext(ctx, ...) line automatically includes request_id=<id>.
-		w.Header().Set(RequestIDHeader, id)
+		w.Header().Set(RequestIDHeader, id) //sends it back to the client.
 		next.ServeHTTP(w, r.WithContext(ctx)) // handler receives rec as its "w" so that we it calls (*statusRecorder).WriteHeader(201) directly
 	})
 }
