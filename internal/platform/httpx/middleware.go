@@ -81,6 +81,6 @@ func AccessLog(logger *slog.Logger) Middleware {
 				slog.Duration("duration", time.Since(start)),
 				slog.Int("bytes", rec.bytes),
 			)
-		}) 
+		})
 	}
 }

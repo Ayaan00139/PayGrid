@@ -7,10 +7,61 @@ package walletdb
 import (
 	"database/sql/driver"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AccountKind string
+
+const (
+	AccountKindWallet AccountKind = "wallet"
+	AccountKindSystem AccountKind = "system"
+)
+
+func (e *AccountKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AccountKind(s)
+	case string:
+		*e = AccountKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AccountKind: %T", src)
+	}
+	return nil
+}
+
+type NullAccountKind struct {
+	AccountKind AccountKind `json:"account_kind"`
+	Valid       bool        `json:"valid"` // Valid is true if AccountKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAccountKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.AccountKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AccountKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAccountKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AccountKind), nil
+}
+
+func (e AccountKind) Valid() bool {
+	switch e {
+	case AccountKindWallet,
+		AccountKindSystem:
+		return true
+	}
+	return false
+}
 
 type EntryDirection string
 
@@ -64,12 +115,13 @@ func (e EntryDirection) Valid() bool {
 }
 
 type Account struct {
-	ID            uuid.UUID          `json:"id"`
-	OwnerID       *uuid.UUID         `json:"owner_id"`
-	Name          string             `json:"name"`
-	Currency      string             `json:"currency"`
-	NormalBalance EntryDirection     `json:"normal_balance"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID            uuid.UUID      `json:"id"`
+	OwnerID       *uuid.UUID     `json:"owner_id"`
+	Name          string         `json:"name"`
+	Currency      string         `json:"currency"`
+	NormalBalance EntryDirection `json:"normal_balance"`
+	CreatedAt     time.Time      `json:"created_at"`
+	Kind          AccountKind    `json:"kind"`
 }
 
 type AccountBalance struct {
@@ -80,17 +132,17 @@ type AccountBalance struct {
 }
 
 type Entry struct {
-	ID            int64              `json:"id"`
-	TransactionID uuid.UUID          `json:"transaction_id"`
-	AccountID     uuid.UUID          `json:"account_id"`
-	Direction     EntryDirection     `json:"direction"`
-	Amount        int64              `json:"amount"`
-	Currency      string             `json:"currency"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID            int64          `json:"id"`
+	TransactionID uuid.UUID      `json:"transaction_id"`
+	AccountID     uuid.UUID      `json:"account_id"`
+	Direction     EntryDirection `json:"direction"`
+	Amount        int64          `json:"amount"`
+	Currency      string         `json:"currency"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type Transaction struct {
-	ID          uuid.UUID          `json:"id"`
-	Description string             `json:"description"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID          uuid.UUID `json:"id"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
 }

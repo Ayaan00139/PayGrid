@@ -31,8 +31,9 @@ export WALLET_TEST_DATABASE_URL
 test:
 	@go test -count=1 -v $(TESTFLAGS) ./...
 
-.PHONY: run-wallet
 
+
+.PHONY: run-wallet
 # Run the wallet service against the local database, stamped with a git version.
 VERSION ?= $(shell git describe --always --dirty)
 

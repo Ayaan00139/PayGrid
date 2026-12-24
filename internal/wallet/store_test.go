@@ -30,7 +30,10 @@ func newStore(t *testing.T) *wallet.Store {
 // newAccount opens a fresh USD account, so every test works on its own data.
 func newAccount(t *testing.T, s *wallet.Store, name string, side wallet.Direction) uuid.UUID {
 	t.Helper()
+	owner := uuid.New()
 	acc, err := s.CreateAccount(t.Context(), wallet.NewAccount{
+		Kind:          wallet.KindWallet,
+		OwnerID:       &owner,
 		Name:          name,
 		Currency:      "USD",
 		NormalBalance: side,
@@ -67,17 +70,17 @@ func TestPostTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("post transaction: %v", err)
 	}
-	if got :=balance(t,s,bank); got!=5000{
+	if got := balance(t, s, bank); got != 5000 {
 		t.Errorf("Bank balance = %d, want =5000", got)
 	}
-	if got:=balance(t,s,alice);got!=5000{
+	if got := balance(t, s, alice); got != 5000 {
 		t.Errorf("alice balance: %d, want 5000", got)
 	}
-	entries, err:=s.Entries(t.Context(), alice, 0, 10)
-	if err!=nil{
+	entries, err := s.Entries(t.Context(), alice, 0, 10)
+	if err != nil {
 		t.Fatalf("entries: %v", err)
 	}
-	if len(entries)!=1 || entries[0].TransactionID !=tx.ID{
+	if len(entries) != 1 || entries[0].TransactionID != tx.ID {
 		t.Errorf("alice has %d entries, want 1 in transactions %s", len(entries), tx.ID)
 	}
 }
@@ -95,27 +98,27 @@ func TestPostTransactionRejectsUnbalanced(t *testing.T) {
 			{AccountID: bob, Direction: wallet.Credit, Amount: 1500, Currency: "USD"},
 		},
 	})
-	var pgErr * pgconn.PgError 
-	if !errors.As(err, &pgErr) || pgErr.Code!="23514"{ // converted error to pgErr variable of pgconn.PgError by digging in the error to check for codes 
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" { // converted error to pgErr variable of pgconn.PgError by digging in the error to check for codes
 		t.Fatalf("got error %v, want a check_violation error (23514) from Postgres", err)
 	}
 	t.Logf("rejected by postgres: %s", pgErr.Message)
 
 	// Atomic: the entries inserted before the failed commit were rolled back too
-	if got :=balance(t,s,alice); got!=0{
+	if got := balance(t, s, alice); got != 0 {
 		t.Errorf("Alice's balance = %d, want =0", got)
 	}
-	if got:=balance(t,s,bob);got!=0{
+	if got := balance(t, s, bob); got != 0 {
 		t.Errorf("alice balance: %d, want 0", got)
 	}
 }
 
-func TestAccountNotFind(t *testing.T){
+func TestAccountNotFind(t *testing.T) {
 	t.Parallel()
-	s:=newStore(t)
+	s := newStore(t)
 
-	_, err:=s.Account(t.Context(), uuid.New())
-	if !errors.Is(err, wallet.ErrAccountNotFound){
+	_, err := s.Account(t.Context(), uuid.New())
+	if !errors.Is(err, wallet.ErrAccountNotFound) {
 		t.Fatalf("got error %v, want ErrNotFound", err)
 	}
 }

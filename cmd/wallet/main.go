@@ -15,6 +15,7 @@ import (
 	"github.com/Ayaan00139/PayGrid/internal/platform/httpx"
 	"github.com/Ayaan00139/PayGrid/internal/platform/logging"
 	"github.com/Ayaan00139/PayGrid/internal/platform/postgres"
+	"github.com/Ayaan00139/PayGrid/internal/wallet"
 )
 
 // version is stamped at build time: go build -ldflag "-X main.version=v1.2.3"
@@ -63,6 +64,12 @@ func main() {
 		}
 		httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "ready"})
 	})
+
+	// The wallet API
+	svc := wallet.NewService(wallet.NewStore(pool))
+	wallet.NewHandler(svc).Register(mux)
+
+	// A JSON 404 for everything that doesnt matches the routes -->
 	mux.HandleFunc("/", httpx.NotFound) // It's a catch-all route for any request that doesn't match /healthz or /readyz
 
 	srv := &http.Server{

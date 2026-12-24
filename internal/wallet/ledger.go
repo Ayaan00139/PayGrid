@@ -1,5 +1,7 @@
 package wallet
 
+// this file has transaction function which ill be used to make transactions 
+
 import (
 	"context"
 	"fmt"

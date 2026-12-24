@@ -38,7 +38,7 @@ func writeBody(w http.ResponseWriter, status int, body []byte) {
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)) // creates a JSON reader capped at 1 MiB.
 	dec.DisallowUnknownFields()                                          // fails if the JSON has any extra/typoed field not in dst.
-	if err := dec.Decode(dst); err != nil {                              //dst is the variable in which i am decoding my body so its like a place in memory so i can decode it in memory
+	if err := dec.Decode(dst); err != nil {                              //dst is the variable in which i am decoding the body so its like a place in memory so it can decode it in memory
 		// parses the JSON into dst; if it fails, decodeError(err) converts it to a 400 or 413 error.
 		return decodeError(err)
 	}
