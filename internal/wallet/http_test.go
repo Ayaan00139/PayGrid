@@ -51,6 +51,9 @@ type (
 		} `json:"entries"`
 		NextCursor string `json:"next_cursor"`
 	}
+	walletsJSON struct {
+		Wallets []walletJSON `json:"wallets"`
+	}
 	errorJSON struct {
 		Error struct {
 			Code string `json:"code"`
@@ -183,6 +186,47 @@ func TestEntriesRejectsBadQueries(t *testing.T) {
 			rr := call(api, "GET", "/v1/wallets/"+id+"/entries?"+query, "")
 			if rr.Code != http.StatusUnprocessableEntity {
 				t.Errorf("status = %d, want 422: %s", rr.Code, rr.Body)
+			}
+		})
+	}
+}
+
+func TestListWallets(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	owner := uuid.NewString()
+	for _, currency := range []string{"USD", "EUR"} {
+		if rr := call(api, "POST", "/v1/wallets", walletBody(owner, currency)); rr.Code != http.StatusCreated {
+			t.Fatalf("create %s wallet: status %d: %s", currency, rr.Code, rr.Body)
+		}
+	}
+	// Someone else's wallet must never show up in our owner's list.
+	createWallet(t, api, "USD")
+
+	tests := []struct {
+		name   string
+		query  string
+		status int
+		code   string
+		count  int
+	}{
+		{"two wallets", "?owner_id=" + owner, 200, "", 2},
+		{"owner with no wallets", "?owner_id=" + uuid.NewString(), 200, "", 0},
+		{"missing owner", "", 422, "invalid_input", 0},
+		{"owner not a UUID", "?owner_id=alice", 422, "invalid_input", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rr := call(api, "GET", "/v1/wallets"+tt.query, "")
+			if rr.Code != tt.status {
+				t.Fatalf("status: %d, want %d: %s", rr.Code, tt.status, rr.Body)
+			}
+			// A success has no error object, so its code is empty.
+			if got := decode[errorJSON](t, rr).Error.Code; got != tt.code {
+				t.Errorf("code: %q, want: %q", got, tt.code)
+			}
+			if got := len(decode[walletsJSON](t, rr).Wallets); got != tt.count {
+				t.Errorf("got %d wallets, want %d: %s", got, tt.count, rr.Body)
 			}
 		})
 	}

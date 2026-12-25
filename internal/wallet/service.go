@@ -88,6 +88,20 @@ func (s *Service) Wallet(ctx context.Context, id uuid.UUID) (Account, error) {
 	return acc, err
 }
 
+// GetAllWallets returns all the wallets listed by the user
+func (s *Service) GetAllWallets(ctx context.Context, ownerID string) ([]Account, error) {
+	var v apperr.ValidationError
+	owner, err := uuid.Parse(ownerID)
+	if err != nil || owner == uuid.Nil {
+		v.Add("owner_id", "must be a UUID")
+	}
+	if err:=v.Err(); err!=nil{
+		return []Account{},v.Err()
+	}
+	acc, err := s.store.GetAllWallets(ctx, owner)
+	return acc, err
+}
+
 func (s *Service) Balance(ctx context.Context, id uuid.UUID) (AccountBalance, error) {
 	if _, err := s.Wallet(ctx, id); err != nil {
 		return AccountBalance{}, err

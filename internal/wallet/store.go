@@ -96,6 +96,19 @@ func (s *Store) SystemAccount(ctx context.Context, name, currency string) (Accou
 	return acc, nil
 }
 
+// GetAllWallets returns all the wallets listed by the user
+func (s *Store) GetAllWallets(ctx context.Context, ownerID uuid.UUID) ([]Account, error) {
+	acc, err := s.q.ListAccountsByOwner(ctx, ownerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return []Account{}, ErrAccountNotFound
+	}
+	if err != nil {
+		return []Account{}, fmt.Errorf("list all wallets %s: %w", ownerID, err)
+	}
+	return acc, nil
+}
+
+
 // Balance returns an account's balance, derived from its entries by the
 // account_balances view. Amounts are minor units of the account's currency.
 func (s *Store) Balance(ctx context.Context, id uuid.UUID) (AccountBalance, error) {

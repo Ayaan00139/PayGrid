@@ -37,6 +37,9 @@ type (
 		Entries    []entryResponse `json:"entries"`
 		NextCursor string          `json:"next_cursor,omitempty"`
 	}
+	walletsResponse struct {
+		Wallets []walletResponse `json:"wallets"`
+	}
 )
 
 func toWallet(a Account) walletResponse {
@@ -58,6 +61,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /v1/wallets", httpx.HandlerFunc(h.createWallet))
 	// so the createWallet will go to f in the HandlerFunc which will be called from there and
 	// error will be handled there so we dont have to call httpx.Error every where
+	mux.Handle("GET /v1/wallets", httpx.HandlerFunc(h.listWallets))
 	mux.Handle("GET /v1/wallets/{id}", httpx.HandlerFunc(h.getWallet))
 	mux.Handle("GET /v1/wallets/{id}/balance", httpx.HandlerFunc(h.getBalance))
 	mux.Handle("POST /v1/wallets/{id}/deposits", httpx.HandlerFunc(h.deposit))
@@ -142,6 +146,29 @@ func (h *Handler) deposit(w http.ResponseWriter, r *http.Request) error {
 		Amount:        amount,
 		CreatedAt:     tx.CreatedAt,
 	})
+	return nil
+}
+
+func (h *Handler) listWallets(w http.ResponseWriter, r *http.Request) error {
+	id := r.URL.Query().Get("owner_id")
+	acc, err := h.svc.GetAllWallets(r.Context(), id)
+	if err != nil {
+		return err
+	}
+
+	resp := walletsResponse{
+		Wallets: make([]walletResponse, len(acc)),
+	}
+
+	for i, e := range acc {
+		resp.Wallets[i] = walletResponse{
+			ID:      e.ID,
+			OwnerID: e.OwnerID,
+			Currency: e.Currency,
+			CreatedAt: e.CreatedAt,
+		}
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, resp)
 	return nil
 }
 
