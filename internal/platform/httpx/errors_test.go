@@ -36,6 +36,7 @@ func decodeError(t *testing.T, rr *httptest.ResponseRecorder) errorResponse {
 func TestError(t *testing.T) {
 	invalid := &apperr.ValidationError{}
 	invalid.Add("amount", "must be positive")
+	broke := apperr.NewRule("insufficient_funds", "insufficient_funds")
 
 	tests := []struct {
 		name    string
@@ -48,6 +49,7 @@ func TestError(t *testing.T) {
 		// inside the new error. When httpx.Error runs errors.Is(err, apperr.ErrNotFound), it finds ErrNotFound inside and sends 404.
 		{"confict", fmt.Errorf("wallet exists: %w", apperr.ErrConflict), 409, "conflict", "wallet exists: conflict"},
 		{"validation", invalid.Err(), 422, "invalid_input", "invalid input: amount"},
+		{"rule", fmt.Errorf("wallet 42: %w", broke), 422, "insufficient_funds", "wallet 42: insufficient_funds"},
 		{"internal", errors.New("dial tcp 10.0.0.7:5432: refused"), 500, "internal", "internal server error"},
 	}
 
