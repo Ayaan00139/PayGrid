@@ -5,9 +5,11 @@ package wallet
 import (
 	"context"
 	"fmt"
-	"github.com/google/uuid"
 
+	"github.com/Ayaan00139/PayGrid/internal/platform/postgres"
 	"github.com/Ayaan00139/PayGrid/internal/wallet/walletdb"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Posting is one line of a transaction: money in or out of the account
@@ -31,10 +33,25 @@ type Transaction struct {
 	Entries []Entry `json:"entries"`
 }
 
-// inTx runs a fn inside the database transaction, handling its queries bound to that transaction.
-// It commit when fn returns null and rolls back otherwise
+// inTx runs a fn inside the database transaction, handling its queries bound to that transaction. It commit when fn returns null and rolls
+// back otherwise. If the transaction collides with another one, all of it runs again, fn included with the help of retry function
 func (s *Store) inTx(ctx context.Context, fn func(q *walletdb.Queries) error) error {
-	tx, err := s.pool.Begin(ctx)
+	return postgres.Retry(ctx, func() error {
+		return s.tryTx(ctx, fn)
+	})
+}
+
+// tryTx makes one attempt at running fn inside a database transaction.
+func (s *Store) tryTx(ctx context.Context, fn func(q *walletdb.Queries) error) error {
+	// We dont use this...
+	// tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
+	
+	// Instead We Use This->
+
+	// Our row lock rely on READ COMMITTED: every statement sees all the work committed before it started, even work we just waiting for. 
+	// Ask for it, so a diff default on the server cant quietly break it
+
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin: %w", err) // early return so if there is any error defer will work and will roll back
 	}
@@ -76,8 +93,8 @@ func insertTransaction(ctx context.Context, q *walletdb.Queries, nt NewTransacti
 	if err != nil {
 		return Transaction{}, fmt.Errorf("insert transaction: %w", err)
 	}
-	posted:=Transaction{Transaction: journal}    // now we can access the transaction id which we just created
-	for _, p := range nt.Postings { // nt postings has the info for the accounts and all which did the transaction passed by who ever calls the function
+	posted := Transaction{Transaction: journal} // now we can access the transaction id which we just created
+	for _, p := range nt.Postings {             // nt postings has the info for the accounts and all which did the transaction passed by who ever calls the function
 		entry, err := q.CreateEntry(ctx, walletdb.CreateEntryParams{
 			TransactionID: journal.ID,
 			AccountID:     p.AccountID,

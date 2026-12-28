@@ -33,6 +33,13 @@ type (
 		Amount        Money     `json:"amount"`
 		CreatedAt     time.Time `json:"created_at"`
 	}
+	transferResponse struct {
+		TransactionID uuid.UUID `json:"transaction_id"`
+		From          uuid.UUID `json:"from"`
+		To            uuid.UUID `json:"to"`
+		Amount        Money     `json:"amount"`
+		CreatedAt     time.Time `json:"created_at"`
+	}
 	entriesResponse struct {
 		Entries    []entryResponse `json:"entries"`
 		NextCursor string          `json:"next_cursor,omitempty"`
@@ -66,6 +73,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /v1/wallets/{id}/balance", httpx.HandlerFunc(h.getBalance))
 	mux.Handle("POST /v1/wallets/{id}/deposits", httpx.HandlerFunc(h.deposit))
 	mux.Handle("GET /v1/wallets/{id}/entries", httpx.HandlerFunc(h.listEntries))
+	mux.Handle("POST /v1/transfers", httpx.HandlerFunc(h.transfer))
 }
 
 // walletID reads the wallet ID from the URL. An ID that isnt a UUID cant name a wallet, so its a 404, just like an unknown one
@@ -162,9 +170,9 @@ func (h *Handler) listWallets(w http.ResponseWriter, r *http.Request) error {
 
 	for i, e := range acc {
 		resp.Wallets[i] = walletResponse{
-			ID:      e.ID,
-			OwnerID: e.OwnerID,
-			Currency: e.Currency,
+			ID:        e.ID,
+			OwnerID:   e.OwnerID,
+			Currency:  e.Currency,
 			CreatedAt: e.CreatedAt,
 		}
 	}
@@ -200,5 +208,31 @@ func (h *Handler) listEntries(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	httpx.WriteJSON(w, r, http.StatusOK, resp)
+	return nil
+}
+
+func (h *Handler) transfer(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		From   string `json:"from"`
+		To     string `json:"to"`
+		Amount int64  `json:"Amount"`
+		Currency string `json:"currency"`
+	}
+	if err:=httpx.DecodeJSON(w, r, &req); err!=nil{
+		return err
+	}
+	amount := Money{Amount: req.Amount, Currency: req.Currency}
+	tr, err:=h.svc.Transfer(r.Context(), req.From, req.To, amount)
+	if err!=nil{
+		return err
+	}
+
+	httpx.WriteJSON(w, r, http.StatusCreated, transferResponse{
+		TransactionID: tr.TransactionID,
+		From: tr.From,
+		To: tr.To,
+		Amount: tr.Amount,
+		CreatedAt: tr.CreatedAt,
+	})
 	return nil
 }
