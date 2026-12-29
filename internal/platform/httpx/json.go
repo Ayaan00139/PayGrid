@@ -64,6 +64,12 @@ func badRequest(msg string) error { //shortcut to create a 400 "bad_request" err
 	return &requestError{http.StatusBadRequest, "bad_request", msg}
 }
 
+// New Error returns an error that Error sends with exactly this status and code.
+// It's for the problem with the request itself, like a missing header.
+func NewError(status int, code, msg string) error {
+	return &requestError{status, code, msg}
+}
+
 // decodeError turns encoding/json error's messages a client can act on.
 func decodeError(err error) error { // translates Go's ugly JSON error into a clean 400 / 413 requestError (calling badRequest(...) for 400s).
 	var syntaxErr *json.SyntaxError
