@@ -34,8 +34,12 @@ type Transaction struct {
 }
 
 // inTx runs a fn inside the database transaction, handling its queries bound to that transaction. It commit when fn returns null and rolls
-// back otherwise. If the transaction collides with another one, all of it runs again, fn included with the help of retry function
+// back otherwise. If the transaction collides with another one, all of it runs again, fn included with the help of retry function.
+// A store from WithTx is alr inside its caller transaction: fn just joins it
 func (s *Store) inTx(ctx context.Context, fn func(q *walletdb.Queries) error) error {
+	if s.tx!=nil{
+		return fn(s.q)
+	}
 	return postgres.Retry(ctx, func() error {
 		return s.tryTx(ctx, fn)
 	})

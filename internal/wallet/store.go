@@ -53,12 +53,19 @@ var ErrAccountExists = fmt.Errorf("%w: account already exists", apperr.ErrConfli
 type Store struct {
 	pool *pgxpool.Pool
 	q    *walletdb.Queries
+	tx pgx.Tx
 }
 
 // New store returns the store that runs the quieries on the pool
 func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: walletdb.New(pool)} // wallet db.New returns queries built on top of the pool so any request goes straight to pool
 }
+
+//WithTx returns a Store that runs everything inside tx, a transaction that belongs to the caller: the caller commit it, and retries it.
+func (s *Store) WithTx(tx pgx.Tx) *Store{
+	return &Store{pool: s.pool, q: s.q.WithTx(tx), tx: tx}
+}
+
 
 // CreateAccount opens a new account. OwnerID is nil for system accounts.
 func (s *Store) CreateAccount(ctx context.Context, a NewAccount) (Account, error) {
